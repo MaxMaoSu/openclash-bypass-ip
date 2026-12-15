@@ -1,4 +1,4 @@
-# cn-bypass-ip
+# openclash-bypass-ip
 
 每天同步一次，生成两份供 OpenClash 使用的 IP 段列表，按 `behavior: ipcidr` 引用。
 
@@ -6,8 +6,8 @@
 
 | 文件 | 地址 |
 |---|---|
-| bypass-v4.txt | <https://cdn.jsdelivr.net/gh/MaxMaoSu/cn-bypass-ip@main/data/bypass-v4.txt> |
-| bypass-v6.txt | <https://cdn.jsdelivr.net/gh/MaxMaoSu/cn-bypass-ip@main/data/bypass-v6.txt> |
+| bypass-v4.txt | <https://cdn.jsdelivr.net/gh/MaxMaoSu/openclash-bypass-ip@main/data/bypass-v4.txt> |
+| bypass-v6.txt | <https://cdn.jsdelivr.net/gh/MaxMaoSu/openclash-bypass-ip@main/data/bypass-v6.txt> |
 
 ## 数据来源
 

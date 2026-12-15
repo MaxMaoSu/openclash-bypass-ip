@@ -20,7 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
-UA = "cn-bypass-ip/1.0 (+https://github.com/MaxMaoSu/cn-bypass-ip)"
+UA = "openclash-bypass-ip/1.0 (+https://github.com/MaxMaoSu/openclash-bypass-ip)"
 
 CN_URL_V4 = "https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lists/china.txt"
 CN_URL_V6 = "https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lists/china6.txt"
