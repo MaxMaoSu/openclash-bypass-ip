@@ -14,7 +14,7 @@
 |---|---|
 | `bypass-v4.txt` / `bypass-v6.txt` | 全部来源合并去重后的完整列表，日常用这两个 |
 | `cn-v4.txt` / `cn-v6.txt` | 中国大陆运营商 IP 段 |
-| `apple-v4.txt` / `apple-v6.txt` | Apple 全部宣告前缀 |
+| `apple-v4.txt` | Apple 地址，来自 ACL4SSR 的 Apple 规则集 |
 | `microsoft-v4.txt` / `microsoft-v6.txt` | Microsoft 全部宣告前缀 |
 | `google-v4.txt` | FCM 地址，来自 ACL4SSR 的 GoogleFCM 规则集 |
 | `meta.json` | 生成时间、各来源条数与文件校验值 |
@@ -27,7 +27,7 @@
 |---|---|---|
 | 中国大陆 | [gaoyifan/china-operator-ip](https://github.com/gaoyifan/china-operator-ip) 的 `ip-lists` 分支 `china.txt`、`china6.txt` | 按 BGP 归属生成的国内运营商段，上游每天更新 |
 | Google | [ACL4SSR 的 GoogleFCM.list](https://github.com/ACL4SSR/ACL4SSR/blob/master/Clash/Ruleset/GoogleFCM.list) | 取该规则集的 IP-CIDR 条目，共 26 条 /32。文件里另有 18 条 DOMAIN 规则，本仓库只取 IP 部分 |
-| Apple | [RIPEstat](https://stat.ripe.net/) 查 `AS714` | Apple 自治域当前宣告的全部前缀 |
+| Apple | [ACL4SSR 的 Apple.list](https://github.com/ACL4SSR/ACL4SSR/blob/master/Clash/Ruleset/Apple.list) | 取该规则集的 IP-CIDR 条目，共 10 条。文件里另有 19 条域名规则，本仓库只取 IP 部分 |
 | Microsoft | RIPEstat 查 `AS8075`、`AS8068`、`AS8069`、`AS12076` | 四个 ASN 的持有者均为 Microsoft Corporation，取其宣告的全部前缀 |
 
 ACL4SSR 的这份规则集是社区手工维护的 FCM 地址集合，没有 IPv6 条目，所以 Google 部分只有 IPv4。它是某个时间点抓取的接入地址快照：FCM 的接入 IP 由 GeoDNS 动态分配，不同地区、不同时间解析到的地址会变，而规则集里的 /32 只对应当时那一个地址。如果发现 Google 推送分流漏掉，可以参考 [Firebase 官方文档的 Hostnames to open](https://firebase.google.com/docs/cloud-messaging/network-configuration)，把实际解析到的地址补进上游规则集。
@@ -93,7 +93,8 @@ python3 scripts/build.py
 
 - 大陆段基于 BGP 宣告生成，覆盖率和商业 IP 库有差距，部分骨干节点地址可能缺失。
 - Google 部分来自 ACL4SSR 的 GoogleFCM.list，是社区维护的快照，26 条 /32 对应的是该文件维护者收集到的接入地址，可能与当前实际连接的 IP 不一致。
-- 该规则集不含 IPv6，所以 Google 部分没有 IPv6 段，`bypass-v6.txt` 只包含大陆、Apple、Microsoft 的段。
+- GoogleFCM 与 Apple 两个规则集都不含 IPv6，所以这两部分没有 IPv6 段，`bypass-v6.txt` 只包含大陆和 Microsoft 的段。
+- Apple 部分同样是 ACL4SSR 维护的快照，覆盖的是该文件收集到的地址；Apple 的 APNs 主要落在 `17.0.0.0/8`，这条在列表里。
 - Google 官方对基于 IP 的放通持保留态度，认为 IP 列表变化频繁，建议按主机名或端口放通。本仓库用于代理分流而不是防火墙，影响是分流可能滞后于 Google 的调整，所以每天同步一次。
 - 本仓库只提供 IP 段，不包含域名规则。
 - Microsoft 前缀包含 Azure 地址段，这部分流量同样会直连。

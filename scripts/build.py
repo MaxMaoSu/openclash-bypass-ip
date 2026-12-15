@@ -29,9 +29,11 @@ CN_URL_V6 = "https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lis
 GOOG_RULE_URL = (
     "https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/refs/heads/master/Clash/Ruleset/GoogleFCM.list"
 )
+APPLE_RULE_URL = (
+    "https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/refs/heads/master/Clash/Ruleset/Apple.list"
+)
 RIPE_URL = "https://stat.ripe.net/data/announced-prefixes/data.json?resource={asn}"
 
-APPLE_ASNS = ("AS714",)
 MICROSOFT_ASNS = ("AS8075", "AS8068", "AS8069", "AS12076")
 
 # 每个来源的最小条数，低于此值视为上游异常，宁可失败也不发布空列表。
@@ -39,8 +41,7 @@ MIN_COUNTS = {
     "cn-v4": 3000,
     "cn-v6": 800,
     "google-v4": 20,
-    "apple-v4": 1,
-    "apple-v6": 1,
+    "apple-v4": 8,
     "microsoft-v4": 500,
     "microsoft-v6": 50,
 }
@@ -147,11 +148,8 @@ def main() -> int:
     print("拉取 Google FCM 规则集（ACL4SSR）")
     goog_v4, goog_v6 = split_family(parse_rule_list(fetch(GOOG_RULE_URL), "GoogleFCM.list"))
 
-    print("拉取 Apple 前缀（RIPEstat）")
-    apple_all: list[ipaddress._BaseNetwork] = []
-    for asn in APPLE_ASNS:
-        apple_all.extend(parse_ripe_asn(asn))
-    apple_v4, apple_v6 = split_family(apple_all)
+    print("拉取 Apple 规则集（ACL4SSR）")
+    apple_v4, apple_v6 = split_family(parse_rule_list(fetch(APPLE_RULE_URL), "Apple.list"))
 
     print("拉取 Microsoft 前缀（RIPEstat）")
     ms_all: list[ipaddress._BaseNetwork] = []
@@ -164,7 +162,6 @@ def main() -> int:
         "cn-v6": cn_v6,
         "google-v4": goog_v4,
         "apple-v4": apple_v4,
-        "apple-v6": apple_v6,
         "microsoft-v4": ms_v4,
         "microsoft-v6": ms_v6,
     }
@@ -174,7 +171,7 @@ def main() -> int:
         check_min(name, nets)
 
     bypass_v4 = normalize(cn_v4 + goog_v4 + apple_v4 + ms_v4)
-    bypass_v6 = normalize(cn_v6 + apple_v6 + ms_v6)
+    bypass_v6 = normalize(cn_v6 + ms_v6)
     print(f"  bypass-v4: {len(bypass_v4)}")
     print(f"  bypass-v6: {len(bypass_v6)}")
 
@@ -185,11 +182,12 @@ def main() -> int:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
 
     removed = False
-    obsolete = DATA_DIR / "google-v6.txt"
-    if obsolete.exists():
-        obsolete.unlink()
-        removed = True
-        print("  删除 google-v6.txt（该规则集不含 IPv6）")
+    for name in ("google-v6.txt", "apple-v6.txt"):
+        obsolete = DATA_DIR / name
+        if obsolete.exists():
+            obsolete.unlink()
+            removed = True
+            print(f"  删除 {name}（上游规则集不含 IPv6）")
 
     changed = [
         name
@@ -214,7 +212,7 @@ def main() -> int:
         "sources": {
             "cn": {"files": [CN_URL_V4, CN_URL_V6]},
             "google": {"file": GOOG_RULE_URL},
-            "apple": {"asn": list(APPLE_ASNS), "api": "https://stat.ripe.net/data/announced-prefixes"},
+            "apple": {"file": APPLE_RULE_URL},
             "microsoft": {"asn": list(MICROSOFT_ASNS), "api": "https://stat.ripe.net/data/announced-prefixes"},
         },
         "counts": {name: len(nets) for name, nets in normalized.items()}
