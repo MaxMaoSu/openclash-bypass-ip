@@ -44,14 +44,14 @@ rule-providers:
     type: http
     behavior: ipcidr
     format: text
-    url: "https://raw.githubusercontent.com/MaxMaoSu/cn-bypass-ip/main/data/bypass-v4.txt"
+    url: "https://cdn.jsdelivr.net/gh/MaxMaoSu/cn-bypass-ip@main/data/bypass-v4.txt"
     path: ./ruleset/cn-bypass-v4.yaml
     interval: 86400
   cn-bypass-v6:
     type: http
     behavior: ipcidr
     format: text
-    url: "https://raw.githubusercontent.com/MaxMaoSu/cn-bypass-ip/main/data/bypass-v6.txt"
+    url: "https://cdn.jsdelivr.net/gh/MaxMaoSu/cn-bypass-ip@main/data/bypass-v6.txt"
     path: ./ruleset/cn-bypass-v6.yaml
     interval: 86400
 
@@ -62,14 +62,7 @@ rules:
 
 `behavior: ipcidr` 的规则集按 IP 匹配，不会触发额外的 DNS 解析。规则顺序上，把域名类规则放在这两条之前，`google.com` 等域名仍会按域名规则走代理。
 
-`raw.githubusercontent.com` 在国内可能无法直接下载。可以换成 jsDelivr：
-
-```text
-https://cdn.jsdelivr.net/gh/MaxMaoSu/cn-bypass-ip@main/data/bypass-v4.txt
-https://cdn.jsdelivr.net/gh/MaxMaoSu/cn-bypass-ip@main/data/bypass-v6.txt
-```
-
-jsDelivr 对 `@main` 有缓存，更新会比仓库晚几小时。
+地址走 jsDelivr 的 GitHub CDN，国内可直接访问。`@main` 有缓存，更新会比仓库晚几小时。
 
 ### 方式二：替换 OpenClash 的绕过列表
 
