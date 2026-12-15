@@ -1,90 +1,27 @@
 # cn-bypass-ip
 
-每天自动生成一份「中国大陆 + Apple、Google FCM」的 IP 段列表，供 OpenClash 等 Clash 客户端把这类流量设为直连。
+每天同步一次，生成两份供 OpenClash 使用的 IP 段列表，按 `behavior: ipcidr` 引用。
 
-## 解决什么问题
+## 地址
 
-代理软件默认把所有流量送进代理。国内站点绕一圈会变慢；Apple 推送、Google FCM 这类需要长连接或低延迟的服务，经过代理容易断线或超时。把这几类 IP 单独列出来走直连，代理只处理该走代理的流量。
-
-## 文件说明
-
-仓库只发布两个文件，一行一个 CIDR，可直接被 Clash 的 `ipcidr` 规则集读取。
-
-| 文件 | 内容 |
-|---|---|
-| `data/bypass-v4.txt` | 大陆、Google FCM、Apple 三部分合并去重后的 IPv4 段 |
-| `data/bypass-v6.txt` | 大陆 IPv6 段 |
-
-各来源的明细不单独出文件，构建时只在内存里合并、校验条数，用完即弃。
+| 文件 | 内容 | 地址 |
+|---|---|---|
+| bypass-v4.txt | 大陆、Google FCM、Apple 合并去重后的 IPv4 段 | <https://cdn.jsdelivr.net/gh/MaxMaoSu/cn-bypass-ip@main/data/bypass-v4.txt> |
+| bypass-v6.txt | 大陆 IPv6 段 | <https://cdn.jsdelivr.net/gh/MaxMaoSu/cn-bypass-ip@main/data/bypass-v6.txt> |
 
 ## 数据来源
 
-| 类别 | 来源 | 口径 |
+| 类别 | 来源 | 说明 |
 |---|---|---|
-| 中国大陆 | [gaoyifan/china-operator-ip](https://github.com/gaoyifan/china-operator-ip) 的 `ip-lists` 分支 `china.txt`、`china6.txt` | 按 BGP 归属生成的国内运营商段，上游每天更新 |
-| Google | [ACL4SSR 的 GoogleFCM.list](https://github.com/ACL4SSR/ACL4SSR/blob/master/Clash/Ruleset/GoogleFCM.list) | 取该规则集的 IP-CIDR 条目，共 26 条 /32。文件里另有 18 条 DOMAIN 规则，本仓库只取 IP 部分 |
-| Apple | [ACL4SSR 的 Apple.list](https://github.com/ACL4SSR/ACL4SSR/blob/master/Clash/Ruleset/Apple.list) | 取该规则集的 IP-CIDR 条目，共 10 条。文件里另有 19 条域名规则，本仓库只取 IP 部分 |
+| 中国大陆 | [gaoyifan/china-operator-ip](https://github.com/gaoyifan/china-operator-ip) 的 `china.txt`、`china6.txt` | 按 BGP 归属生成的国内运营商段，上游每天更新 |
+| Google FCM | [ACL4SSR 的 GoogleFCM.list](https://github.com/ACL4SSR/ACL4SSR/blob/master/Clash/Ruleset/GoogleFCM.list) | 只取 IP-CIDR 条目，26 条 /32，无 IPv6 |
+| Apple | [ACL4SSR 的 Apple.list](https://github.com/ACL4SSR/ACL4SSR/blob/master/Clash/Ruleset/Apple.list) | 只取 IP-CIDR 条目，10 条，无 IPv6 |
 
-ACL4SSR 的这份规则集是社区手工维护的 FCM 地址集合，没有 IPv6 条目，所以 Google 部分只有 IPv4。它是某个时间点抓取的接入地址快照：FCM 的接入 IP 由 GeoDNS 动态分配，不同地区、不同时间解析到的地址会变，而规则集里的 /32 只对应当时那一个地址。如果发现 Google 推送分流漏掉，可以参考 [Firebase 官方文档的 Hostnames to open](https://firebase.google.com/docs/cloud-messaging/network-configuration)，把实际解析到的地址补进上游规则集。
+Google FCM 与 Apple 来自社区维护的快照，接入地址由 GeoDNS 动态分配，可能与当前实际解析结果存在差异。两个规则集都不含 IPv6，所以 `bypass-v6.txt` 只有大陆段。
 
-脚本对每个来源设置了最小条数校验。任一来源取数失败或条数异常时整次构建失败，仓库保留上一次的完整结果，不会出现残缺列表。
+## 更新
 
-## 在 OpenClash 中使用
-
-### 方式一：rule-provider（推荐）
-
-在 Clash 配置里加入规则集和规则。OpenClash 用户可把下面的 `rule-providers` 写进「覆写设置」的配置合并内容，或在自定义配置文件中添加。
-
-```yaml
-rule-providers:
-  cn-bypass-v4:
-    type: http
-    behavior: ipcidr
-    format: text
-    url: "https://cdn.jsdelivr.net/gh/MaxMaoSu/cn-bypass-ip@main/data/bypass-v4.txt"
-    path: ./ruleset/cn-bypass-v4.yaml
-    interval: 86400
-  cn-bypass-v6:
-    type: http
-    behavior: ipcidr
-    format: text
-    url: "https://cdn.jsdelivr.net/gh/MaxMaoSu/cn-bypass-ip@main/data/bypass-v6.txt"
-    path: ./ruleset/cn-bypass-v6.yaml
-    interval: 86400
-
-rules:
-  - RULE-SET,cn-bypass-v4,DIRECT
-  - RULE-SET,cn-bypass-v6,DIRECT
-```
-
-`behavior: ipcidr` 的规则集按 IP 匹配，不会触发额外的 DNS 解析。规则顺序上，把域名类规则放在这两条之前，`google.com` 等域名仍会按域名规则走代理。
-
-地址走 jsDelivr 的 GitHub CDN，国内可直接访问。`@main` 有缓存，更新会比仓库晚几小时。
-
-### 方式二：替换 OpenClash 的绕过列表
-
-OpenClash 自带的「绕过中国大陆 IP」读取的是本地 IP 列表文件，文件名和路径随版本不同（常见为 `chnroute.txt`）。把 `bypass-v4.txt` 下载后覆盖该文件并重启 OpenClash 即可，IPv6 需要支持该选项的版本。
-
-## 更新机制
-
-GitHub Actions 每天北京时间 04:00 执行 `scripts/build.py`，重新拉取上游并比对。内容没有变化时不产生提交；有变化时提交一次。
-
-本地手动生成：
-
-```bash
-python3 scripts/build.py
-```
-
-脚本只使用 Python 标准库，无需安装依赖。
-
-## 局限
-
-- 大陆段基于 BGP 宣告生成，覆盖率和商业 IP 库有差距，部分骨干节点地址可能缺失。
-- Google 部分来自 ACL4SSR 的 GoogleFCM.list，是社区维护的快照，26 条 /32 对应的是该文件维护者收集到的接入地址，可能与当前实际连接的 IP 不一致。
-- GoogleFCM 与 Apple 两个规则集都不含 IPv6，所以这两部分没有 IPv6 段，`bypass-v6.txt` 只包含大陆的段。
-- Apple 部分同样是 ACL4SSR 维护的快照，覆盖的是该文件收集到的地址；Apple 的 APNs 主要落在 `17.0.0.0/8`，这条在列表里。
-- Google 官方对基于 IP 的放通持保留态度，认为 IP 列表变化频繁，建议按主机名或端口放通。本仓库用于代理分流而不是防火墙，影响是分流可能滞后于 Google 的调整，所以每天同步一次。
-- 本仓库只提供 IP 段，不包含域名规则。
+GitHub Actions 每天北京时间 04:00 运行 `scripts/build.py`，内容无变化时不提交。任一上游取数失败或条数低于阈值时整次构建失败，仓库保留上一次的完整结果。
 
 ## License
 
