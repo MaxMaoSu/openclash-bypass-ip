@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-15T02:35:11Z",
+  "generated_at": "2026-12-15T02:36:52Z",
   "sources": {
     "cn": {
       "files": [
@@ -45,23 +45,23 @@
   "counts": {
     "cn-v4": 4138,
     "cn-v6": 1582,
-    "google-v4": 7,
+    "google-v4": 8,
     "google-v6": 2,
     "apple-v4": 5,
     "apple-v6": 5,
     "microsoft-v4": 976,
     "microsoft-v6": 113,
-    "bypass-v4": 5107,
+    "bypass-v4": 5108,
     "bypass-v6": 1700
   },
   "sha256": {
     "apple-v4.txt": "12ff58b26fa352ae2b6b10e73ad0f493c62c41a00a985f76c4d5fd664f14b9dd",
     "apple-v6.txt": "fcbd211b9178fa25a2dd86d2e48e196cdce4fe19ab18588fe4c0eaebff12ce46",
-    "bypass-v4.txt": "8fd21b8fd8a75bb16af1690ddee1bc557637a5279137d092b389c24240bcdab0",
+    "bypass-v4.txt": "034997451262ed3e579923264d7753ac5a564b8c68eda1db4d9e9e5e77c63129",
     "bypass-v6.txt": "9c37c458b043485143da135fed29c55c24f489d2da8fe194355af743a6c0e115",
     "cn-v4.txt": "f57818a83f7b096d6a0acaa3707c8d6ff1716f81ab7e4da3f8703abe4e75b4bc",
     "cn-v6.txt": "35bc8aabb603f1f8c10c8b3fbbe42f420efe30b7a684c60df267a9e1d9d56eba",
-    "google-v4.txt": "bb44f6e157983fa6bbdafca6706f3df566f89ee23a056d60b5a2bc7d9fab320d",
+    "google-v4.txt": "9498565f66bff3f23f6002b170d8211487fd8e38cb97ab9e68822700ab489656",
     "google-v6.txt": "ff95ed1eb119816fff185bfbe544860894359a42834b4c7a4acb60266b361fd0",
     "microsoft-v4.txt": "ea98c21b54ee1a8a2b32f7f5332464fb93acb9569ec8290b63cec7f5b1c4878e",
     "microsoft-v6.txt": "dc61339260efbbac53af6a79b8034e1111cea800b7f586f317e06318b8667966"
