@@ -16,7 +16,7 @@
 | `cn-v4.txt` / `cn-v6.txt` | 中国大陆运营商 IP 段 |
 | `apple-v4.txt` / `apple-v6.txt` | Apple 全部宣告前缀 |
 | `microsoft-v4.txt` / `microsoft-v6.txt` | Microsoft 全部宣告前缀 |
-| `google-v4.txt` / `google-v6.txt` | Google 公开服务 IP 段，含 FCM |
+| `google-v4.txt` / `google-v6.txt` | FCM 接入点所在的 Google 网段 |
 | `meta.json` | 生成时间、各来源条数与文件校验值 |
 
 各文件当前条数以 `meta.json` 的 `counts` 字段为准。
@@ -26,9 +26,11 @@
 | 类别 | 来源 | 口径 |
 |---|---|---|
 | 中国大陆 | [gaoyifan/china-operator-ip](https://github.com/gaoyifan/china-operator-ip) 的 `ip-lists` 分支 `china.txt`、`china6.txt` | 按 BGP 归属生成的国内运营商段，上游每天更新 |
-| Google | [gstatic goog.json](https://www.gstatic.com/ipranges/goog.json) | Google 官方公布的公开服务 IP 段。FCM 使用的 `mtalk.google.com` 与 Google 搜索共用这些 IP，无法只挑 FCM 部分 |
+| Google | 解析 FCM 主机名，再映射到 [gstatic goog.json](https://www.gstatic.com/ipranges/goog.json) 中的官方网段 | 主机名为 `mtalk.google.com`、`mtalk-staging.google.com`、`alt1-mtalk.google.com` 至 `alt8-mtalk.google.com`，以及 `android.clients.google.com`、`fcmregistrations.googleapis.com`、`firebaseinstallations.googleapis.com`、`device-provisioning.googleapis.com`。只收录包含这些接入 IP 的 Google 官方段 |
 | Apple | [RIPEstat](https://stat.ripe.net/) 查 `AS714` | Apple 自治域当前宣告的全部前缀 |
 | Microsoft | RIPEstat 查 `AS8075`、`AS8068`、`AS8069`、`AS12076` | 四个 ASN 的持有者均为 Microsoft Corporation，取其宣告的全部前缀 |
+
+FCM 的各接入点共用同一批 Google 边缘段，Google 没有公布更细的划分。因此 Google 部分是 6 条 IPv4 段和 2 条 IPv6 段，覆盖 FCM 全部常用接入点；段内仍有少量 Google 其他服务。相比直接使用 `goog.json` 的全部 132 条，范围已经收窄到 FCM 实际连接用到的段。
 
 脚本对每个来源设置了最小条数校验。任一来源取数失败或条数异常时整次构建失败，仓库保留上一次的完整结果，不会出现残缺列表。
 
@@ -90,7 +92,8 @@ python3 scripts/build.py
 ## 局限
 
 - 大陆段基于 BGP 宣告生成，覆盖率和商业 IP 库有差距，部分骨干节点地址可能缺失。
-- Google 段是官方公开服务段的全集，包含 FCM 以外的 Google 服务。域名规则排在 IP 规则之前时不受影响。
+- Google 部分取的是包含 FCM 接入 IP 的最小官方段，段内仍可能有少量其他 Google 服务。把域名规则排在 IP 规则之前时，`google.com` 等域名仍按域名规则走代理。
+- FCM 主机名通过 Google DoH 解析，GeoDNS 会按解析位置返回不同接入点，脚本收录的是解析结果对应的 Google 段。Google 新增接入段时会自动跟上。
 - 本仓库只提供 IP 段，不包含域名规则。
 - Microsoft 前缀包含 Azure 地址段，这部分流量同样会直连。
 

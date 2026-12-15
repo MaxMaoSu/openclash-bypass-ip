@@ -27,7 +27,20 @@ UA = "cn-bypass-ip/1.0 (+https://github.com/MaxMaoSu/cn-bypass-ip)"
 CN_URL_V4 = "https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lists/china.txt"
 CN_URL_V6 = "https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lists/china6.txt"
 GOOG_URL = "https://www.gstatic.com/ipranges/goog.json"
+DNS_URL = "https://dns.google/resolve?name={name}&type={rtype}"
 RIPE_URL = "https://stat.ripe.net/data/announced-prefixes/data.json?resource={asn}"
+
+# FCM 客户端连接的主机。mtalk 为主接入点，alt1-8 是官方的备用接入点，
+# 其余是设备注册与消息投递的接口域名。
+FCM_HOSTS = (
+    "mtalk.google.com",
+    "mtalk-staging.google.com",
+) + tuple(f"alt{i}-mtalk.google.com" for i in range(1, 9)) + (
+    "android.clients.google.com",
+    "fcmregistrations.googleapis.com",
+    "firebaseinstallations.googleapis.com",
+    "device-provisioning.googleapis.com",
+)
 
 APPLE_ASNS = ("AS714",)
 MICROSOFT_ASNS = ("AS8075", "AS8068", "AS8069", "AS12076")
@@ -36,8 +49,8 @@ MICROSOFT_ASNS = ("AS8075", "AS8068", "AS8069", "AS12076")
 MIN_COUNTS = {
     "cn-v4": 3000,
     "cn-v6": 800,
-    "google-v4": 100,
-    "google-v6": 10,
+    "google-v4": 4,
+    "google-v6": 1,
     "apple-v4": 1,
     "apple-v6": 1,
     "microsoft-v4": 500,
@@ -80,10 +93,10 @@ def parse_cidr_text(raw: bytes, source: str) -> list[ipaddress._BaseNetwork]:
     return nets
 
 
-def parse_google(raw: bytes) -> list[ipaddress._BaseNetwork]:
+def parse_goog_ranges(raw: bytes) -> list[ipaddress._BaseNetwork]:
+    """Google 官方公布的网段，用作把 FCM 接入 IP 映射回官方 CIDR 的词典。"""
     try:
-        payload = json.loads(raw.decode("utf-8"))
-        prefixes = payload["prefixes"]
+        prefixes = json.loads(raw.decode("utf-8"))["prefixes"]
     except (ValueError, KeyError) as exc:
         raise BuildError(f"goog.json 结构异常: {exc}") from exc
 
@@ -96,6 +109,53 @@ def parse_google(raw: bytes) -> list[ipaddress._BaseNetwork]:
     if not nets:
         raise BuildError("goog.json 未解析到任何 CIDR")
     return nets
+
+
+def resolve_host(host: str) -> set[str]:
+    """通过 Google DoH 查询 A/AAAA。
+
+    不用 socket.getaddrinfo：系统在未配置 IPv6 时会按 AI_ADDRCONFIG 丢弃 AAAA 记录。
+    """
+    addresses: set[str] = set()
+    for rtype in ("A", "AAAA"):
+        raw = fetch(DNS_URL.format(name=host, rtype=rtype))
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except ValueError as exc:
+            raise BuildError(f"DoH 查询 {host} 返回非 JSON: {exc}") from exc
+        if payload.get("Status") != 0:
+            raise BuildError(f"DoH 查询 {host} 失败，Status={payload.get('Status')}")
+        for answer in payload.get("Answer", []):
+            if answer.get("type") in (1, 28):
+                addresses.add(answer["data"].strip())
+    return addresses
+
+
+def fcm_segments(goog_nets: list[ipaddress._BaseNetwork]) -> list[ipaddress._BaseNetwork]:
+    """解析 FCM 接入点，取 Google 官方网段中包含该 IP 的最小段。
+
+    FCM 各接入点共用 Google 的边缘段，段内仍有少量其他 Google 服务，
+    这是公开信息能做到的最细粒度。
+    """
+    addresses: set[str] = set()
+    for host in FCM_HOSTS:
+        addresses |= resolve_host(host)
+    if not addresses:
+        raise BuildError("FCM 主机名未解析到任何地址")
+
+    segments: list[ipaddress._BaseNetwork] = []
+    for address in sorted(addresses):
+        addr = ipaddress.ip_address(address)
+        candidates = [n for n in goog_nets if n.version == addr.version and addr in n]
+        if candidates:
+            segments.append(min(candidates, key=lambda n: n.prefixlen))
+        else:
+            fallback = ipaddress.ip_network(
+                f"{addr}/{24 if addr.version == 4 else 48}", strict=False
+            )
+            print(f"  警告：{address} 不在 goog.json 中，使用 {fallback} 兜底")
+            segments.append(fallback)
+    return segments
 
 
 def parse_ripe_asn(asn: str) -> list[ipaddress._BaseNetwork]:
@@ -139,8 +199,9 @@ def main() -> int:
         + parse_cidr_text(fetch(CN_URL_V6), "china6.txt")
     )
 
-    print("拉取 Google 官方 IP 段（gstatic goog.json）")
-    goog_v4, goog_v6 = split_family(parse_google(fetch(GOOG_URL)))
+    print("解析 FCM 接入点并映射到 Google 官方网段")
+    goog_nets = parse_goog_ranges(fetch(GOOG_URL))
+    goog_v4, goog_v6 = split_family(fcm_segments(goog_nets))
 
     print("拉取 Apple 前缀（RIPEstat）")
     apple_all: list[ipaddress._BaseNetwork] = []
@@ -201,7 +262,7 @@ def main() -> int:
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "sources": {
             "cn": {"files": [CN_URL_V4, CN_URL_V6]},
-            "google": {"file": GOOG_URL},
+            "google": {"hosts": list(FCM_HOSTS), "ranges": GOOG_URL},
             "apple": {"asn": list(APPLE_ASNS), "api": "https://stat.ripe.net/data/announced-prefixes"},
             "microsoft": {"asn": list(MICROSOFT_ASNS), "api": "https://stat.ripe.net/data/announced-prefixes"},
         },
