@@ -30,7 +30,9 @@
 | Apple | [RIPEstat](https://stat.ripe.net/) 查 `AS714` | Apple 自治域当前宣告的全部前缀 |
 | Microsoft | RIPEstat 查 `AS8075`、`AS8068`、`AS8069`、`AS12076` | 四个 ASN 的持有者均为 Microsoft Corporation，取其宣告的全部前缀 |
 
-FCM 的各接入点共用同一批 Google 边缘段，Google 没有公布更细的划分。因此 Google 部分是 6 条 IPv4 段和 2 条 IPv6 段，覆盖 FCM 全部常用接入点；段内仍有少量 Google 其他服务。相比直接使用 `goog.json` 的全部 132 条，范围已经收窄到 FCM 实际连接用到的段。
+FCM 的各接入点共用同一批 Google 边缘段，Google 没有公布更细的划分。因此 Google 部分只有个位数条段（当前 8 条 IPv4、4 条 IPv6），覆盖 FCM 全部常用接入点；段内仍有少量 Google 其他服务。相比直接使用 `goog.json` 的全部 132 条，范围已经收窄到 FCM 实际连接用到的段。
+
+不同解析位置看到的接入点不同，脚本把每次解析到的段并入已有列表，不删除历史段，列表因此不会随解析位置来回变动。
 
 脚本对每个来源设置了最小条数校验。任一来源取数失败或条数异常时整次构建失败，仓库保留上一次的完整结果，不会出现残缺列表。
 
