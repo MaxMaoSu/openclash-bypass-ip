@@ -4,20 +4,18 @@
 设计要点：
 - 只依赖标准库，任何环境可直接运行。
 - 任一上游失败则整体失败、不写文件，避免把残缺列表发布出去。
+- 只输出合并后的 bypass-v4.txt / bypass-v6.txt，各来源的中间结果只用于校验条数，不落盘。
 - 输出排序稳定，内容未变化时不重写文件，GitHub Actions 因此不会产生空提交。
 """
 
 from __future__ import annotations
 
-import hashlib
 import ipaddress
-import json
 import os
 import sys
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -40,6 +38,19 @@ MIN_COUNTS = {
     "google-v4": 20,
     "apple-v4": 8,
 }
+
+# 早期版本写进 data/ 的中间文件，构建时一并清理，仓库里只保留两个成品。
+OBSOLETE = (
+    "cn-v4.txt",
+    "cn-v6.txt",
+    "google-v4.txt",
+    "google-v6.txt",
+    "apple-v4.txt",
+    "apple-v6.txt",
+    "microsoft-v4.txt",
+    "microsoft-v6.txt",
+    "meta.json",
+)
 
 
 class BuildError(RuntimeError):
@@ -134,35 +145,29 @@ def main() -> int:
     print("拉取 Apple 规则集（ACL4SSR）")
     apple_v4, apple_v6 = split_family(parse_rule_list(fetch(APPLE_RULE_URL), "Apple.list"))
 
-    groups = {
+    # 各来源只用来做条数校验，不单独输出文件。
+    sources = {
         "cn-v4": cn_v4,
         "cn-v6": cn_v6,
         "google-v4": goog_v4,
         "apple-v4": apple_v4,
     }
-    normalized = {name: normalize(nets) for name, nets in groups.items()}
-    for name, nets in normalized.items():
-        print(f"  {name}: {len(nets)}")
-        check_min(name, nets)
+    for name, nets in sources.items():
+        normalized = normalize(nets)
+        print(f"  {name}: {len(normalized)}")
+        check_min(name, normalized)
 
     bypass_v4 = normalize(cn_v4 + goog_v4 + apple_v4)
     bypass_v6 = normalize(cn_v6)
     print(f"  bypass-v4: {len(bypass_v4)}")
     print(f"  bypass-v6: {len(bypass_v6)}")
 
-    outputs = {f"{name}.txt": render(nets) for name, nets in normalized.items()}
-    outputs["bypass-v4.txt"] = render(bypass_v4)
-    outputs["bypass-v6.txt"] = render(bypass_v6)
+    outputs = {
+        "bypass-v4.txt": render(bypass_v4),
+        "bypass-v6.txt": render(bypass_v6),
+    }
 
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-
-    removed = False
-    for name in ("google-v6.txt", "apple-v6.txt", "microsoft-v4.txt", "microsoft-v6.txt"):
-        obsolete = DATA_DIR / name
-        if obsolete.exists():
-            obsolete.unlink()
-            removed = True
-            print(f"  删除已废弃的 {name}")
 
     changed = [
         name
@@ -170,10 +175,15 @@ def main() -> int:
         if not (DATA_DIR / name).exists()
         or (DATA_DIR / name).read_text(encoding="utf-8") != content
     ]
+    obsolete = [name for name in OBSOLETE if (DATA_DIR / name).exists()]
 
-    if not changed and not removed:
+    if not changed and not obsolete:
         print("IP 列表无变化，不写文件。")
         return 0
+
+    for name in obsolete:
+        (DATA_DIR / name).unlink()
+        print(f"  删除中间文件 {name}")
 
     for name in changed:
         target = DATA_DIR / name
@@ -182,23 +192,6 @@ def main() -> int:
         os.replace(tmp, target)
         print(f"  写入 {name}（{outputs[name].count(chr(10))} 条）")
 
-    meta = {
-        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "sources": {
-            "cn": {"files": [CN_URL_V4, CN_URL_V6]},
-            "google": {"file": GOOG_RULE_URL},
-            "apple": {"file": APPLE_RULE_URL},
-        },
-        "counts": {name: len(nets) for name, nets in normalized.items()}
-        | {"bypass-v4": len(bypass_v4), "bypass-v6": len(bypass_v6)},
-        "sha256": {
-            name: hashlib.sha256(content.encode("utf-8")).hexdigest()
-            for name, content in sorted(outputs.items())
-        },
-    }
-    (DATA_DIR / "meta.json").write_text(
-        json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
     print("IP 列表已更新。")
     return 0
 

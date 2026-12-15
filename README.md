@@ -8,17 +8,14 @@
 
 ## 文件说明
 
-`data/` 下每个文件一行一个 CIDR，可直接被 Clash 的 `ipcidr` 规则集读取。
+仓库只发布两个文件，一行一个 CIDR，可直接被 Clash 的 `ipcidr` 规则集读取。
 
 | 文件 | 内容 |
 |---|---|
-| `bypass-v4.txt` / `bypass-v6.txt` | 全部来源合并去重后的完整列表，日常用这两个 |
-| `cn-v4.txt` / `cn-v6.txt` | 中国大陆运营商 IP 段 |
-| `apple-v4.txt` | Apple 地址，来自 ACL4SSR 的 Apple 规则集 |
-| `google-v4.txt` | FCM 地址，来自 ACL4SSR 的 GoogleFCM 规则集 |
-| `meta.json` | 生成时间、各来源条数与文件校验值 |
+| `data/bypass-v4.txt` | 大陆、Google FCM、Apple 三部分合并去重后的 IPv4 段 |
+| `data/bypass-v6.txt` | 大陆 IPv6 段 |
 
-各文件当前条数以 `meta.json` 的 `counts` 字段为准。
+各来源的明细不单独出文件，构建时只在内存里合并、校验条数，用完即弃。
 
 ## 数据来源
 
