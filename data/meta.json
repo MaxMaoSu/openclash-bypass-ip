@@ -1,0 +1,53 @@
+{
+  "generated_at": "2026-12-15T02:25:41Z",
+  "sources": {
+    "cn": {
+      "files": [
+        "https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lists/china.txt",
+        "https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lists/china6.txt"
+      ]
+    },
+    "google": {
+      "file": "https://www.gstatic.com/ipranges/goog.json"
+    },
+    "apple": {
+      "asn": [
+        "AS714"
+      ],
+      "api": "https://stat.ripe.net/data/announced-prefixes"
+    },
+    "microsoft": {
+      "asn": [
+        "AS8075",
+        "AS8068",
+        "AS8069",
+        "AS12076"
+      ],
+      "api": "https://stat.ripe.net/data/announced-prefixes"
+    }
+  },
+  "counts": {
+    "cn-v4": 4138,
+    "cn-v6": 1582,
+    "google-v4": 132,
+    "google-v6": 16,
+    "apple-v4": 5,
+    "apple-v6": 5,
+    "microsoft-v4": 976,
+    "microsoft-v6": 113,
+    "bypass-v4": 5232,
+    "bypass-v6": 1714
+  },
+  "sha256": {
+    "apple-v4.txt": "12ff58b26fa352ae2b6b10e73ad0f493c62c41a00a985f76c4d5fd664f14b9dd",
+    "apple-v6.txt": "fcbd211b9178fa25a2dd86d2e48e196cdce4fe19ab18588fe4c0eaebff12ce46",
+    "bypass-v4.txt": "3b9b94423db5ed8a2876a0940f30a883349d09068b37c683baf2623ca59d4ebd",
+    "bypass-v6.txt": "82c2064956de2aabd9e657a99e7022a1164ab2ae5669d9cba8cf6dcfd9850583",
+    "cn-v4.txt": "f57818a83f7b096d6a0acaa3707c8d6ff1716f81ab7e4da3f8703abe4e75b4bc",
+    "cn-v6.txt": "35bc8aabb603f1f8c10c8b3fbbe42f420efe30b7a684c60df267a9e1d9d56eba",
+    "google-v4.txt": "36ae5fe1a5d63667090eb3f0ef917bdd9275a6005bc50c372f019d1540e83638",
+    "google-v6.txt": "c4e59b8b18928efd5fa90565e0dbd8bb935e938d8582b3f0709e3814eba7c874",
+    "microsoft-v4.txt": "ea98c21b54ee1a8a2b32f7f5332464fb93acb9569ec8290b63cec7f5b1c4878e",
+    "microsoft-v6.txt": "dc61339260efbbac53af6a79b8034e1111cea800b7f586f317e06318b8667966"
+  }
+}
