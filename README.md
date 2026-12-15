@@ -16,7 +16,7 @@
 | `cn-v4.txt` / `cn-v6.txt` | 中国大陆运营商 IP 段 |
 | `apple-v4.txt` / `apple-v6.txt` | Apple 全部宣告前缀 |
 | `microsoft-v4.txt` / `microsoft-v6.txt` | Microsoft 全部宣告前缀 |
-| `google-v4.txt` / `google-v6.txt` | FCM 接入点所在的 Google 网段 |
+| `google-v4.txt` | FCM 地址，来自 ACL4SSR 的 GoogleFCM 规则集 |
 | `meta.json` | 生成时间、各来源条数与文件校验值 |
 
 各文件当前条数以 `meta.json` 的 `counts` 字段为准。
@@ -26,13 +26,11 @@
 | 类别 | 来源 | 口径 |
 |---|---|---|
 | 中国大陆 | [gaoyifan/china-operator-ip](https://github.com/gaoyifan/china-operator-ip) 的 `ip-lists` 分支 `china.txt`、`china6.txt` | 按 BGP 归属生成的国内运营商段，上游每天更新 |
-| Google | 用 Cloudflare DoH 解析 FCM 主机名，再映射到 [gstatic goog.json](https://www.gstatic.com/ipranges/goog.json) 中的官方网段 | 主机名取自 [Firebase 官方文档的 Hostnames to open](https://firebase.google.com/docs/cloud-messaging/network-configuration)：`mtalk.google.com`、`mtalk4.google.com`、`mtalk-staging.google.com`、`mtalk-dev.google.com`、`alt1-mtalk.google.com` 至 `alt8-mtalk.google.com`、`android.apis.google.com`、`device-provisioning.googleapis.com`、`firebaseinstallations.googleapis.com`。只收录包含这些接入 IP 的 Google 官方段 |
+| Google | [ACL4SSR 的 GoogleFCM.list](https://github.com/ACL4SSR/ACL4SSR/blob/master/Clash/Ruleset/GoogleFCM.list) | 取该规则集的 IP-CIDR 条目，共 26 条 /32。文件里另有 18 条 DOMAIN 规则，本仓库只取 IP 部分 |
 | Apple | [RIPEstat](https://stat.ripe.net/) 查 `AS714` | Apple 自治域当前宣告的全部前缀 |
 | Microsoft | RIPEstat 查 `AS8075`、`AS8068`、`AS8069`、`AS12076` | 四个 ASN 的持有者均为 Microsoft Corporation，取其宣告的全部前缀 |
 
-FCM 的各接入点共用同一批 Google 边缘段，Google 没有公布更细的划分。因此 Google 部分只有个位数条段（当前 8 条 IPv4、4 条 IPv6），覆盖 FCM 全部常用接入点；段内仍有少量 Google 其他服务。相比直接使用 `goog.json` 的全部 132 条，范围已经收窄到 FCM 实际连接用到的段。
-
-DNS 只返回域名在解析时刻、由解析节点看到的接入 IP，不是该域名下的全部地址；GeoDNS 还会按地区返回不同接入点。脚本用官方列出的 15 个主机名尽量覆盖，并把每次解析到的段并入已有列表，不删除历史段，列表因此不会随解析位置来回变动。
+ACL4SSR 的这份规则集是社区手工维护的 FCM 地址集合，没有 IPv6 条目，所以 Google 部分只有 IPv4。它是某个时间点抓取的接入地址快照：FCM 的接入 IP 由 GeoDNS 动态分配，不同地区、不同时间解析到的地址会变，而规则集里的 /32 只对应当时那一个地址。如果发现 Google 推送分流漏掉，可以参考 [Firebase 官方文档的 Hostnames to open](https://firebase.google.com/docs/cloud-messaging/network-configuration)，把实际解析到的地址补进上游规则集。
 
 脚本对每个来源设置了最小条数校验。任一来源取数失败或条数异常时整次构建失败，仓库保留上一次的完整结果，不会出现残缺列表。
 
@@ -94,8 +92,8 @@ python3 scripts/build.py
 ## 局限
 
 - 大陆段基于 BGP 宣告生成，覆盖率和商业 IP 库有差距，部分骨干节点地址可能缺失。
-- Google 部分取的是包含 FCM 接入 IP 的最小官方段，段内仍可能有少量其他 Google 服务。把域名规则排在 IP 规则之前时，`google.com` 等域名仍按域名规则走代理。
-- FCM 主机名通过 Cloudflare DoH 解析，GeoDNS 会按解析位置返回不同接入点，脚本收录的是解析结果对应的 Google 段。Google 新增接入段时会自动跟上。
+- Google 部分来自 ACL4SSR 的 GoogleFCM.list，是社区维护的快照，26 条 /32 对应的是该文件维护者收集到的接入地址，可能与当前实际连接的 IP 不一致。
+- 该规则集不含 IPv6，所以 Google 部分没有 IPv6 段，`bypass-v6.txt` 只包含大陆、Apple、Microsoft 的段。
 - Google 官方对基于 IP 的放通持保留态度，认为 IP 列表变化频繁，建议按主机名或端口放通。本仓库用于代理分流而不是防火墙，影响是分流可能滞后于 Google 的调整，所以每天同步一次。
 - 本仓库只提供 IP 段，不包含域名规则。
 - Microsoft 前缀包含 Azure 地址段，这部分流量同样会直连。

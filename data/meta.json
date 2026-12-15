@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-15T02:37:50Z",
+  "generated_at": "2026-12-15T03:15:46Z",
   "sources": {
     "cn": {
       "files": [
@@ -8,23 +8,7 @@
       ]
     },
     "google": {
-      "hosts": [
-        "mtalk.google.com",
-        "mtalk-staging.google.com",
-        "alt1-mtalk.google.com",
-        "alt2-mtalk.google.com",
-        "alt3-mtalk.google.com",
-        "alt4-mtalk.google.com",
-        "alt5-mtalk.google.com",
-        "alt6-mtalk.google.com",
-        "alt7-mtalk.google.com",
-        "alt8-mtalk.google.com",
-        "android.clients.google.com",
-        "fcmregistrations.googleapis.com",
-        "firebaseinstallations.googleapis.com",
-        "device-provisioning.googleapis.com"
-      ],
-      "ranges": "https://www.gstatic.com/ipranges/goog.json"
+      "file": "https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/refs/heads/master/Clash/Ruleset/GoogleFCM.list"
     },
     "apple": {
       "asn": [
@@ -45,24 +29,22 @@
   "counts": {
     "cn-v4": 4138,
     "cn-v6": 1582,
-    "google-v4": 8,
-    "google-v6": 4,
+    "google-v4": 26,
     "apple-v4": 5,
     "apple-v6": 5,
     "microsoft-v4": 976,
     "microsoft-v6": 113,
-    "bypass-v4": 5108,
-    "bypass-v6": 1702
+    "bypass-v4": 5126,
+    "bypass-v6": 1698
   },
   "sha256": {
     "apple-v4.txt": "12ff58b26fa352ae2b6b10e73ad0f493c62c41a00a985f76c4d5fd664f14b9dd",
     "apple-v6.txt": "fcbd211b9178fa25a2dd86d2e48e196cdce4fe19ab18588fe4c0eaebff12ce46",
-    "bypass-v4.txt": "034997451262ed3e579923264d7753ac5a564b8c68eda1db4d9e9e5e77c63129",
-    "bypass-v6.txt": "15a13eedc6e04c32f46afaab6af174c61d6b1d8d652006b3aece74c5985d5a92",
+    "bypass-v4.txt": "fc9405d298e8b3417bc30e3b46cf842d7412a9f8041f223c053f096f5cc3cb99",
+    "bypass-v6.txt": "18c58131a3d3dd6d48ba05c1d0bf999e8b8089741d6a13290c98f4fe05c482c2",
     "cn-v4.txt": "f57818a83f7b096d6a0acaa3707c8d6ff1716f81ab7e4da3f8703abe4e75b4bc",
     "cn-v6.txt": "35bc8aabb603f1f8c10c8b3fbbe42f420efe30b7a684c60df267a9e1d9d56eba",
-    "google-v4.txt": "9498565f66bff3f23f6002b170d8211487fd8e38cb97ab9e68822700ab489656",
-    "google-v6.txt": "5584c02c8332e54b1b6f3a260b94978960684af5821fa3fe7bca794524e2ec1f",
+    "google-v4.txt": "c6e4792b18183f2c0734780d794214ac20f38b7f68deb2d11cc193b6bef856a5",
     "microsoft-v4.txt": "ea98c21b54ee1a8a2b32f7f5332464fb93acb9569ec8290b63cec7f5b1c4878e",
     "microsoft-v6.txt": "dc61339260efbbac53af6a79b8034e1111cea800b7f586f317e06318b8667966"
   }

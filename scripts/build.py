@@ -26,23 +26,10 @@ UA = "cn-bypass-ip/1.0 (+https://github.com/MaxMaoSu/cn-bypass-ip)"
 
 CN_URL_V4 = "https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lists/china.txt"
 CN_URL_V6 = "https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lists/china6.txt"
-GOOG_URL = "https://www.gstatic.com/ipranges/goog.json"
-DNS_URL = "https://cloudflare-dns.com/dns-query?name={name}&type={rtype}"
-RIPE_URL = "https://stat.ripe.net/data/announced-prefixes/data.json?resource={asn}"
-
-# FCM 客户端需要放通的主机，取自 Firebase 官方文档
-# https://firebase.google.com/docs/cloud-messaging/network-configuration
-# 的 「Hostnames to open」一节（端口 5228、5229、5230、443）。
-FCM_HOSTS = (
-    "mtalk.google.com",
-    "mtalk4.google.com",
-    "mtalk-staging.google.com",
-    "mtalk-dev.google.com",
-) + tuple(f"alt{i}-mtalk.google.com" for i in range(1, 9)) + (
-    "android.apis.google.com",
-    "device-provisioning.googleapis.com",
-    "firebaseinstallations.googleapis.com",
+GOOG_RULE_URL = (
+    "https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/refs/heads/master/Clash/Ruleset/GoogleFCM.list"
 )
+RIPE_URL = "https://stat.ripe.net/data/announced-prefixes/data.json?resource={asn}"
 
 APPLE_ASNS = ("AS714",)
 MICROSOFT_ASNS = ("AS8075", "AS8068", "AS8069", "AS12076")
@@ -51,8 +38,7 @@ MICROSOFT_ASNS = ("AS8075", "AS8068", "AS8069", "AS12076")
 MIN_COUNTS = {
     "cn-v4": 3000,
     "cn-v6": 800,
-    "google-v4": 4,
-    "google-v6": 1,
+    "google-v4": 20,
     "apple-v4": 1,
     "apple-v6": 1,
     "microsoft-v4": 500,
@@ -98,83 +84,23 @@ def parse_cidr_text(raw: bytes, source: str) -> list[ipaddress._BaseNetwork]:
     return nets
 
 
-def parse_goog_ranges(raw: bytes) -> list[ipaddress._BaseNetwork]:
-    """Google 官方公布的网段，用作把 FCM 接入 IP 映射回官方 CIDR 的词典。"""
-    try:
-        prefixes = json.loads(raw.decode("utf-8"))["prefixes"]
-    except (ValueError, KeyError) as exc:
-        raise BuildError(f"goog.json 结构异常: {exc}") from exc
-
+def parse_rule_list(raw: bytes, source: str) -> list[ipaddress._BaseNetwork]:
+    """解析 Clash 规则集，只取 IP-CIDR / IP-CIDR6 条目，忽略 DOMAIN 等规则。"""
     nets: list[ipaddress._BaseNetwork] = []
-    for item in prefixes:
-        for key in ("ipv4Prefix", "ipv6Prefix"):
-            value = item.get(key)
-            if value:
-                nets.append(ipaddress.ip_network(value, strict=False))
-    if not nets:
-        raise BuildError("goog.json 未解析到任何 CIDR")
-    return nets
-
-
-def resolve_host(host: str) -> set[str]:
-    """通过 Cloudflare DoH 查询 A/AAAA。
-
-    不用 socket.getaddrinfo：系统在未配置 IPv6 时会按 AI_ADDRCONFIG 丢弃 AAAA 记录。
-    """
-    addresses: set[str] = set()
-    for rtype in ("A", "AAAA"):
-        raw = fetch(DNS_URL.format(name=host, rtype=rtype), headers={"Accept": "application/dns-json"})
+    for line_no, line in enumerate(raw.decode("utf-8").splitlines(), 1):
+        text = line.split("#", 1)[0].strip()
+        if not text:
+            continue
+        parts = [part.strip() for part in text.split(",")]
+        if parts[0] not in ("IP-CIDR", "IP-CIDR6") or len(parts) < 2:
+            continue
         try:
-            payload = json.loads(raw.decode("utf-8"))
+            nets.append(ipaddress.ip_network(parts[1], strict=False))
         except ValueError as exc:
-            raise BuildError(f"DoH 查询 {host} 返回非 JSON: {exc}") from exc
-        if payload.get("Status") != 0:
-            raise BuildError(f"DoH 查询 {host} 失败，Status={payload.get('Status')}")
-        for answer in payload.get("Answer", []):
-            if answer.get("type") in (1, 28):
-                addresses.add(answer["data"].strip())
-    return addresses
-
-
-def read_existing(name: str) -> list[ipaddress._BaseNetwork]:
-    path = DATA_DIR / name
-    if not path.exists():
-        return []
-    return [
-        ipaddress.ip_network(line.strip(), strict=False)
-        for line in path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
-
-
-def fcm_segments(goog_nets: list[ipaddress._BaseNetwork]) -> list[ipaddress._BaseNetwork]:
-    """解析 FCM 接入点，取 Google 官方网段中包含该 IP 的最小段。
-
-    FCM 各接入点共用 Google 的边缘段，段内仍有少量其他 Google 服务，
-    这是公开信息能做到的最细粒度。
-
-    不同解析位置看到的接入点不同（同一份列表在本地和 GitHub Actions 上
-    会差一到两条），调用方需要与历史结果合并，避免列表随解析位置抖动。
-    """
-    addresses: set[str] = set()
-    for host in FCM_HOSTS:
-        addresses |= resolve_host(host)
-    if not addresses:
-        raise BuildError("FCM 主机名未解析到任何地址")
-
-    segments: list[ipaddress._BaseNetwork] = []
-    for address in sorted(addresses):
-        addr = ipaddress.ip_address(address)
-        candidates = [n for n in goog_nets if n.version == addr.version and addr in n]
-        if candidates:
-            segments.append(min(candidates, key=lambda n: n.prefixlen))
-        else:
-            fallback = ipaddress.ip_network(
-                f"{addr}/{24 if addr.version == 4 else 48}", strict=False
-            )
-            print(f"  警告：{address} 不在 goog.json 中，使用 {fallback} 兜底")
-            segments.append(fallback)
-    return segments
+            raise BuildError(f"{source} 第 {line_no} 行非法 CIDR {parts[1]!r}: {exc}") from exc
+    if not nets:
+        raise BuildError(f"{source} 未解析到任何 IP-CIDR")
+    return nets
 
 
 def parse_ripe_asn(asn: str) -> list[ipaddress._BaseNetwork]:
@@ -218,13 +144,8 @@ def main() -> int:
         + parse_cidr_text(fetch(CN_URL_V6), "china6.txt")
     )
 
-    print("解析 FCM 接入点并映射到 Google 官方网段")
-    goog_nets = parse_goog_ranges(fetch(GOOG_URL))
-    goog_v4, goog_v6 = split_family(
-        fcm_segments(goog_nets)
-        + read_existing("google-v4.txt")
-        + read_existing("google-v6.txt")
-    )
+    print("拉取 Google FCM 规则集（ACL4SSR）")
+    goog_v4, goog_v6 = split_family(parse_rule_list(fetch(GOOG_RULE_URL), "GoogleFCM.list"))
 
     print("拉取 Apple 前缀（RIPEstat）")
     apple_all: list[ipaddress._BaseNetwork] = []
@@ -242,7 +163,6 @@ def main() -> int:
         "cn-v4": cn_v4,
         "cn-v6": cn_v6,
         "google-v4": goog_v4,
-        "google-v6": goog_v6,
         "apple-v4": apple_v4,
         "apple-v6": apple_v6,
         "microsoft-v4": ms_v4,
@@ -254,7 +174,7 @@ def main() -> int:
         check_min(name, nets)
 
     bypass_v4 = normalize(cn_v4 + goog_v4 + apple_v4 + ms_v4)
-    bypass_v6 = normalize(cn_v6 + goog_v6 + apple_v6 + ms_v6)
+    bypass_v6 = normalize(cn_v6 + apple_v6 + ms_v6)
     print(f"  bypass-v4: {len(bypass_v4)}")
     print(f"  bypass-v6: {len(bypass_v6)}")
 
@@ -263,6 +183,14 @@ def main() -> int:
     outputs["bypass-v6.txt"] = render(bypass_v6)
 
     DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+    removed = False
+    obsolete = DATA_DIR / "google-v6.txt"
+    if obsolete.exists():
+        obsolete.unlink()
+        removed = True
+        print("  删除 google-v6.txt（该规则集不含 IPv6）")
+
     changed = [
         name
         for name, content in outputs.items()
@@ -270,7 +198,7 @@ def main() -> int:
         or (DATA_DIR / name).read_text(encoding="utf-8") != content
     ]
 
-    if not changed:
+    if not changed and not removed:
         print("IP 列表无变化，不写文件。")
         return 0
 
@@ -285,7 +213,7 @@ def main() -> int:
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "sources": {
             "cn": {"files": [CN_URL_V4, CN_URL_V6]},
-            "google": {"hosts": list(FCM_HOSTS), "ranges": GOOG_URL},
+            "google": {"file": GOOG_RULE_URL},
             "apple": {"asn": list(APPLE_ASNS), "api": "https://stat.ripe.net/data/announced-prefixes"},
             "microsoft": {"asn": list(MICROSOFT_ASNS), "api": "https://stat.ripe.net/data/announced-prefixes"},
         },
