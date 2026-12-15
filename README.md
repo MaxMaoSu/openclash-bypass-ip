@@ -4,10 +4,10 @@
 
 ## 地址
 
-| 文件 | 内容 | 地址 |
-|---|---|---|
-| bypass-v4.txt | 大陆、Google FCM、Apple 合并去重后的 IPv4 段 | <https://cdn.jsdelivr.net/gh/MaxMaoSu/cn-bypass-ip@main/data/bypass-v4.txt> |
-| bypass-v6.txt | 大陆 IPv6 段 | <https://cdn.jsdelivr.net/gh/MaxMaoSu/cn-bypass-ip@main/data/bypass-v6.txt> |
+| 文件 | 地址 |
+|---|---|
+| bypass-v4.txt | <https://cdn.jsdelivr.net/gh/MaxMaoSu/cn-bypass-ip@main/data/bypass-v4.txt> |
+| bypass-v6.txt | <https://cdn.jsdelivr.net/gh/MaxMaoSu/cn-bypass-ip@main/data/bypass-v6.txt> |
 
 ## 数据来源
 
