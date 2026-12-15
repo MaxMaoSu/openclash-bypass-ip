@@ -131,11 +131,25 @@ def resolve_host(host: str) -> set[str]:
     return addresses
 
 
+def read_existing(name: str) -> list[ipaddress._BaseNetwork]:
+    path = DATA_DIR / name
+    if not path.exists():
+        return []
+    return [
+        ipaddress.ip_network(line.strip(), strict=False)
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+
+
 def fcm_segments(goog_nets: list[ipaddress._BaseNetwork]) -> list[ipaddress._BaseNetwork]:
     """解析 FCM 接入点，取 Google 官方网段中包含该 IP 的最小段。
 
     FCM 各接入点共用 Google 的边缘段，段内仍有少量其他 Google 服务，
     这是公开信息能做到的最细粒度。
+
+    不同解析位置看到的接入点不同（同一份列表在本地和 GitHub Actions 上
+    会差一到两条），调用方需要与历史结果合并，避免列表随解析位置抖动。
     """
     addresses: set[str] = set()
     for host in FCM_HOSTS:
@@ -201,7 +215,11 @@ def main() -> int:
 
     print("解析 FCM 接入点并映射到 Google 官方网段")
     goog_nets = parse_goog_ranges(fetch(GOOG_URL))
-    goog_v4, goog_v6 = split_family(fcm_segments(goog_nets))
+    goog_v4, goog_v6 = split_family(
+        fcm_segments(goog_nets)
+        + read_existing("google-v4.txt")
+        + read_existing("google-v6.txt")
+    )
 
     print("拉取 Apple 前缀（RIPEstat）")
     apple_all: list[ipaddress._BaseNetwork] = []
