@@ -27,19 +27,21 @@ UA = "cn-bypass-ip/1.0 (+https://github.com/MaxMaoSu/cn-bypass-ip)"
 CN_URL_V4 = "https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lists/china.txt"
 CN_URL_V6 = "https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lists/china6.txt"
 GOOG_URL = "https://www.gstatic.com/ipranges/goog.json"
-DNS_URL = "https://dns.google/resolve?name={name}&type={rtype}"
+DNS_URL = "https://cloudflare-dns.com/dns-query?name={name}&type={rtype}"
 RIPE_URL = "https://stat.ripe.net/data/announced-prefixes/data.json?resource={asn}"
 
-# FCM 客户端连接的主机。mtalk 为主接入点，alt1-8 是官方的备用接入点，
-# 其余是设备注册与消息投递的接口域名。
+# FCM 客户端需要放通的主机，取自 Firebase 官方文档
+# https://firebase.google.com/docs/cloud-messaging/network-configuration
+# 的 「Hostnames to open」一节（端口 5228、5229、5230、443）。
 FCM_HOSTS = (
     "mtalk.google.com",
+    "mtalk4.google.com",
     "mtalk-staging.google.com",
+    "mtalk-dev.google.com",
 ) + tuple(f"alt{i}-mtalk.google.com" for i in range(1, 9)) + (
-    "android.clients.google.com",
-    "fcmregistrations.googleapis.com",
-    "firebaseinstallations.googleapis.com",
+    "android.apis.google.com",
     "device-provisioning.googleapis.com",
+    "firebaseinstallations.googleapis.com",
 )
 
 APPLE_ASNS = ("AS714",)
@@ -62,11 +64,14 @@ class BuildError(RuntimeError):
     pass
 
 
-def fetch(url: str, retries: int = 3) -> bytes:
+def fetch(url: str, retries: int = 3, headers: dict[str, str] | None = None) -> bytes:
     last_error: Exception | None = None
     for attempt in range(1, retries + 1):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            request_headers = {"User-Agent": UA}
+            if headers:
+                request_headers.update(headers)
+            req = urllib.request.Request(url, headers=request_headers)
             with urllib.request.urlopen(req, timeout=60) as resp:
                 if resp.status != 200:
                     raise BuildError(f"{url} 返回 HTTP {resp.status}")
@@ -112,13 +117,13 @@ def parse_goog_ranges(raw: bytes) -> list[ipaddress._BaseNetwork]:
 
 
 def resolve_host(host: str) -> set[str]:
-    """通过 Google DoH 查询 A/AAAA。
+    """通过 Cloudflare DoH 查询 A/AAAA。
 
     不用 socket.getaddrinfo：系统在未配置 IPv6 时会按 AI_ADDRCONFIG 丢弃 AAAA 记录。
     """
     addresses: set[str] = set()
     for rtype in ("A", "AAAA"):
-        raw = fetch(DNS_URL.format(name=host, rtype=rtype))
+        raw = fetch(DNS_URL.format(name=host, rtype=rtype), headers={"Accept": "application/dns-json"})
         try:
             payload = json.loads(raw.decode("utf-8"))
         except ValueError as exc:
