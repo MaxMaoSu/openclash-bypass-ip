@@ -37,6 +37,11 @@ M365_ENDPOINTS_URL = (
     "https://endpoints.office.com/endpoints/worldwide"
     "?clientrequestid=3f6a1b8e-9c2d-4e7a-8b5f-1d4c6e9a2f70"
 )
+PRIVATE_URL = (
+    "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/private.list"
+)
+# Clash fake-ip 默认使用 198.18.0.0/15，放进绕过列表会与 fake-ip 冲突，需要剔除。
+FAKE_IP_NETWORK = ipaddress.ip_network("198.18.0.0/15")
 
 # 每个来源的最小条数，低于此值视为上游异常，宁可失败也不发布空列表。
 MIN_COUNTS = {
@@ -48,6 +53,8 @@ MIN_COUNTS = {
     "apple-v6": 3,
     "microsoft-v4": 20,
     "microsoft-v6": 30,
+    "private-v4": 10,
+    "private-v6": 8,
 }
 
 # 早期版本写进 data/ 的中间文件，构建时一并清理，仓库里只保留两个成品。
@@ -181,6 +188,15 @@ def main() -> int:
         parse_m365_endpoints(fetch(M365_ENDPOINTS_URL), "Microsoft 365 endpoints")
     )
 
+    print("拉取局域网与保留地址（MetaCubeX/meta-rules-dat private）")
+    priv_v4, priv_v6 = split_family(
+        [
+            net
+            for net in parse_cidr_text(fetch(PRIVATE_URL), "private.list")
+            if net != FAKE_IP_NETWORK
+        ]
+    )
+
     # 各来源只用来做条数校验，不单独输出文件。
     sources = {
         "cn-v4": cn_v4,
@@ -191,14 +207,16 @@ def main() -> int:
         "apple-v6": apple_v6,
         "microsoft-v4": m365_v4,
         "microsoft-v6": m365_v6,
+        "private-v4": priv_v4,
+        "private-v6": priv_v6,
     }
     for name, nets in sources.items():
         normalized = normalize(nets)
         print(f"  {name}: {len(normalized)}")
         check_min(name, normalized)
 
-    bypass_v4 = normalize(cn_v4 + fcm_v4 + apple_v4 + m365_v4)
-    bypass_v6 = normalize(cn_v6 + fcm_v6 + apple_v6 + m365_v6)
+    bypass_v4 = normalize(cn_v4 + fcm_v4 + apple_v4 + m365_v4 + priv_v4)
+    bypass_v6 = normalize(cn_v6 + fcm_v6 + apple_v6 + m365_v6 + priv_v6)
     print(f"  bypass-v4: {len(bypass_v4)}")
     print(f"  bypass-v6: {len(bypass_v6)}")
 

@@ -17,6 +17,7 @@
 | Google FCM | [cagedbird043/fcm-hosts-next](https://github.com/cagedbird043/fcm-hosts-next) 的 `fcm_dual.hosts` | 每天更新 4 次，IPv4 与 IPv6 双栈；在大陆按 TCP 5228 的 RTT 和丢包实测选出各 12 个 PoP，转成 /32 与 /128 |
 | Apple | [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat/blob/meta/asn/AS714.list) 的 `asn/AS714.list` | Apple 的 AS714 宣告段，41 条 IPv4 与 101 条 IPv6，每天更新 |
 | Microsoft 365 | 微软官方 [Microsoft 365 端点接口](https://learn.microsoft.com/en-us/microsoft-365/enterprise/microsoft-365-ip-web-service)（`endpoints.office.com`） | 汇总所有端点的 `ips`，覆盖 Exchange Online、SharePoint/OneDrive、Teams 与 Microsoft 365 Common，实测 33 条 IPv4 与 59 条 IPv6 |
+| 局域网与保留地址 | [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat/blob/meta/geo/geoip/private.list) 的 `geo/geoip/private.list` | IANA 特殊用途地址（私有网段、回环、链路本地、CGNAT、组播与广播等），与 Loyalsoldier `lancidr` 内容相同；剔除 Clash fake-ip 使用的 `198.18.0.0/15` |
 
 所有来源的条目（含后续新增的上游）都会先在 `scripts/build.py` 的 `normalize()` 里做精确聚合，只合并相邻或重叠网段，再分别写入 `bypass-v4.txt` 与 `bypass-v6.txt`。
 
