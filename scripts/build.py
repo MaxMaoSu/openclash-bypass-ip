@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import ipaddress
+import json
 import os
 import sys
 import time
@@ -31,6 +32,11 @@ FCM_HOSTS_URL = (
 APPLE_ASN_URL = (
     "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/asn/AS714.list"
 )
+# 微软要求带 clientrequestid 标识调用方，取值任意 GUID，固定一个便于跟踪。
+M365_ENDPOINTS_URL = (
+    "https://endpoints.office.com/endpoints/worldwide"
+    "?clientrequestid=3f6a1b8e-9c2d-4e7a-8b5f-1d4c6e9a2f70"
+)
 
 # 每个来源的最小条数，低于此值视为上游异常，宁可失败也不发布空列表。
 MIN_COUNTS = {
@@ -40,6 +46,8 @@ MIN_COUNTS = {
     "fcm-v6": 8,
     "apple-v4": 3,
     "apple-v6": 3,
+    "microsoft-v4": 20,
+    "microsoft-v6": 30,
 }
 
 # 早期版本写进 data/ 的中间文件，构建时一并清理，仓库里只保留两个成品。
@@ -111,6 +119,28 @@ def parse_hosts(raw: bytes, source: str) -> list[ipaddress._BaseNetwork]:
     return nets
 
 
+def parse_m365_endpoints(raw: bytes, source: str) -> list[ipaddress._BaseNetwork]:
+    """解析微软 Microsoft 365 端点接口，汇总各端点的 ips 字段。"""
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise BuildError(f"{source} 不是合法 JSON: {exc}") from exc
+    if not isinstance(data, list):
+        raise BuildError(f"{source} 顶层不是数组")
+    nets: list[ipaddress._BaseNetwork] = []
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        for value in item.get("ips") or ():
+            try:
+                nets.append(ipaddress.ip_network(value, strict=False))
+            except ValueError as exc:
+                raise BuildError(f"{source} 含非法 CIDR {value!r}: {exc}") from exc
+    if not nets:
+        raise BuildError(f"{source} 未解析到任何 CIDR")
+    return nets
+
+
 def split_family(nets: list[ipaddress._BaseNetwork]) -> tuple[list, list]:
     v4 = [n for n in nets if n.version == 4]
     v6 = [n for n in nets if n.version == 6]
@@ -146,6 +176,11 @@ def main() -> int:
     print("拉取 Apple ASN 段（MetaCubeX/meta-rules-dat AS714）")
     apple_v4, apple_v6 = split_family(parse_cidr_text(fetch(APPLE_ASN_URL), "AS714.list"))
 
+    print("拉取 Microsoft 365 端点（微软官方接口）")
+    m365_v4, m365_v6 = split_family(
+        parse_m365_endpoints(fetch(M365_ENDPOINTS_URL), "Microsoft 365 endpoints")
+    )
+
     # 各来源只用来做条数校验，不单独输出文件。
     sources = {
         "cn-v4": cn_v4,
@@ -154,14 +189,16 @@ def main() -> int:
         "fcm-v6": fcm_v6,
         "apple-v4": apple_v4,
         "apple-v6": apple_v6,
+        "microsoft-v4": m365_v4,
+        "microsoft-v6": m365_v6,
     }
     for name, nets in sources.items():
         normalized = normalize(nets)
         print(f"  {name}: {len(normalized)}")
         check_min(name, normalized)
 
-    bypass_v4 = normalize(cn_v4 + fcm_v4 + apple_v4)
-    bypass_v6 = normalize(cn_v6 + fcm_v6 + apple_v6)
+    bypass_v4 = normalize(cn_v4 + fcm_v4 + apple_v4 + m365_v4)
+    bypass_v6 = normalize(cn_v6 + fcm_v6 + apple_v6 + m365_v6)
     print(f"  bypass-v4: {len(bypass_v4)}")
     print(f"  bypass-v6: {len(bypass_v6)}")
 
