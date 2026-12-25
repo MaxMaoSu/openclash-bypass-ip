@@ -5,6 +5,7 @@
 - 只依赖标准库，任何环境可直接运行。
 - 任一上游失败则整体失败、不写文件，避免把残缺列表发布出去。
 - 只输出合并后的 bypass-v4.txt / bypass-v6.txt，各来源的中间结果只用于校验条数，不落盘。
+- 所有来源（含以后新增的上游）先经 normalize() 做精确聚合，只合并相邻或重叠网段，不扩大覆盖范围。
 - 输出排序稳定，内容未变化时不重写文件，GitHub Actions 因此不会产生空提交。
 """
 
@@ -24,19 +25,21 @@ UA = "openclash-bypass-ip/1.0 (+https://github.com/MaxMaoSu/openclash-bypass-ip)
 
 CN_URL_V4 = "https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lists/china.txt"
 CN_URL_V6 = "https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lists/china6.txt"
-GOOG_RULE_URL = (
-    "https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/refs/heads/master/Clash/Ruleset/GoogleFCM.list"
+FCM_HOSTS_URL = (
+    "https://raw.githubusercontent.com/cagedbird043/fcm-hosts-next/main/fcm_dual.hosts"
 )
-APPLE_RULE_URL = (
-    "https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/refs/heads/master/Clash/Ruleset/Apple.list"
+APPLE_ASN_URL = (
+    "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/asn/AS714.list"
 )
 
 # 每个来源的最小条数，低于此值视为上游异常，宁可失败也不发布空列表。
 MIN_COUNTS = {
     "cn-v4": 3000,
     "cn-v6": 800,
-    "google-v4": 20,
-    "apple-v4": 8,
+    "fcm-v4": 8,
+    "fcm-v6": 8,
+    "apple-v4": 3,
+    "apple-v6": 3,
 }
 
 # 早期版本写进 data/ 的中间文件，构建时一并清理，仓库里只保留两个成品。
@@ -91,22 +94,20 @@ def parse_cidr_text(raw: bytes, source: str) -> list[ipaddress._BaseNetwork]:
     return nets
 
 
-def parse_rule_list(raw: bytes, source: str) -> list[ipaddress._BaseNetwork]:
-    """解析 Clash 规则集，只取 IP-CIDR / IP-CIDR6 条目，忽略 DOMAIN 等规则。"""
+def parse_hosts(raw: bytes, source: str) -> list[ipaddress._BaseNetwork]:
+    """解析 hosts 行，每行取第一个字段作为 IP 并转成 /32 或 /128，忽略注释与空行。"""
     nets: list[ipaddress._BaseNetwork] = []
     for line_no, line in enumerate(raw.decode("utf-8").splitlines(), 1):
         text = line.split("#", 1)[0].strip()
         if not text:
             continue
-        parts = [part.strip() for part in text.split(",")]
-        if parts[0] not in ("IP-CIDR", "IP-CIDR6") or len(parts) < 2:
-            continue
+        token = text.split()[0]
         try:
-            nets.append(ipaddress.ip_network(parts[1], strict=False))
+            nets.append(ipaddress.ip_network(token, strict=False))
         except ValueError as exc:
-            raise BuildError(f"{source} 第 {line_no} 行非法 CIDR {parts[1]!r}: {exc}") from exc
+            raise BuildError(f"{source} 第 {line_no} 行非法 IP {token!r}: {exc}") from exc
     if not nets:
-        raise BuildError(f"{source} 未解析到任何 IP-CIDR")
+        raise BuildError(f"{source} 未解析到任何 IP")
     return nets
 
 
@@ -139,26 +140,28 @@ def main() -> int:
         + parse_cidr_text(fetch(CN_URL_V6), "china6.txt")
     )
 
-    print("拉取 Google FCM 规则集（ACL4SSR）")
-    goog_v4, goog_v6 = split_family(parse_rule_list(fetch(GOOG_RULE_URL), "GoogleFCM.list"))
+    print("拉取 FCM 双栈 hosts（cagedbird043/fcm-hosts-next）")
+    fcm_v4, fcm_v6 = split_family(parse_hosts(fetch(FCM_HOSTS_URL), "fcm_dual.hosts"))
 
-    print("拉取 Apple 规则集（ACL4SSR）")
-    apple_v4, apple_v6 = split_family(parse_rule_list(fetch(APPLE_RULE_URL), "Apple.list"))
+    print("拉取 Apple ASN 段（MetaCubeX/meta-rules-dat AS714）")
+    apple_v4, apple_v6 = split_family(parse_cidr_text(fetch(APPLE_ASN_URL), "AS714.list"))
 
     # 各来源只用来做条数校验，不单独输出文件。
     sources = {
         "cn-v4": cn_v4,
         "cn-v6": cn_v6,
-        "google-v4": goog_v4,
+        "fcm-v4": fcm_v4,
+        "fcm-v6": fcm_v6,
         "apple-v4": apple_v4,
+        "apple-v6": apple_v6,
     }
     for name, nets in sources.items():
         normalized = normalize(nets)
         print(f"  {name}: {len(normalized)}")
         check_min(name, normalized)
 
-    bypass_v4 = normalize(cn_v4 + goog_v4 + apple_v4)
-    bypass_v6 = normalize(cn_v6)
+    bypass_v4 = normalize(cn_v4 + fcm_v4 + apple_v4)
+    bypass_v6 = normalize(cn_v6 + fcm_v6 + apple_v6)
     print(f"  bypass-v4: {len(bypass_v4)}")
     print(f"  bypass-v6: {len(bypass_v6)}")
 
