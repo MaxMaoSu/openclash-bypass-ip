@@ -40,8 +40,12 @@ M365_ENDPOINTS_URL = (
 PRIVATE_URL = (
     "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/private.list"
 )
-# Clash fake-ip 默认使用 198.18.0.0/15，放进绕过列表会与 fake-ip 冲突，需要剔除。
-FAKE_IP_NETWORK = ipaddress.ip_network("198.18.0.0/15")
+# Clash/mihomo 与 Surge 的 IPv4 fake-ip 都用 198.18.0.0/15；mihomo 文档示例的 IPv6 fake-ip 是
+# fdfe:dcba:9876::/64。这些地址放进绕过列表会与 fake-ip 冲突，需要从 private 列表里剔除。
+FAKE_IP_NETWORKS = (
+    ipaddress.ip_network("198.18.0.0/15"),
+    ipaddress.ip_network("fdfe:dcba:9876::/64"),
+)
 
 # 每个来源的最小条数，低于此值视为上游异常，宁可失败也不发布空列表。
 MIN_COUNTS = {
@@ -148,6 +152,29 @@ def parse_m365_endpoints(raw: bytes, source: str) -> list[ipaddress._BaseNetwork
     return nets
 
 
+def remove_excluded(
+    nets: list[ipaddress._BaseNetwork], excluded: tuple[ipaddress._BaseNetwork, ...]
+) -> list[ipaddress._BaseNetwork]:
+    """从网段中剔除指定网段，被部分覆盖的网段按地址范围拆分。"""
+    kept: list[ipaddress._BaseNetwork] = []
+    for net in nets:
+        pieces = [net]
+        for block in excluded:
+            next_pieces = []
+            for piece in pieces:
+                if piece.version != block.version:
+                    next_pieces.append(piece)
+                elif piece == block or piece.subnet_of(block):
+                    continue
+                elif block.subnet_of(piece):
+                    next_pieces.extend(piece.address_exclude(block))
+                else:
+                    next_pieces.append(piece)
+            pieces = next_pieces
+        kept.extend(pieces)
+    return kept
+
+
 def split_family(nets: list[ipaddress._BaseNetwork]) -> tuple[list, list]:
     v4 = [n for n in nets if n.version == 4]
     v6 = [n for n in nets if n.version == 6]
@@ -190,11 +217,10 @@ def main() -> int:
 
     print("拉取局域网与保留地址（MetaCubeX/meta-rules-dat private）")
     priv_v4, priv_v6 = split_family(
-        [
-            net
-            for net in parse_cidr_text(fetch(PRIVATE_URL), "private.list")
-            if net != FAKE_IP_NETWORK
-        ]
+        remove_excluded(
+            parse_cidr_text(fetch(PRIVATE_URL), "private.list"),
+            FAKE_IP_NETWORKS,
+        )
     )
 
     # 各来源只用来做条数校验，不单独输出文件。
